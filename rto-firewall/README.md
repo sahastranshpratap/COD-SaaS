@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RTO Firewall 🛡️
 
-## Getting Started
+> **Stop RTO (Return-to-Origin) before it happens.**
+> An intelligent backend system for Indian E-commerce brands to detect high-risk COD orders and automate verification.
 
-First, run the development server:
+## 🚀 What is this?
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+**RTO Firewall** is a risk assessment engine that sits between your Shopify Store and your operations. When a customer places a Cash-on-Delivery (COD) order, this system:
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1.  **Analyzes the Order**: Checks pincode RTO history, phone number validity, and customer behavior.
+2.  **Assigns a Risk Score**: Categorizes orders as `LOW`, `MEDIUM`, or `HIGH` risk.
+3.  **Decides**: Automatically approves safe orders or flags risky ones for verification.
+4.  **Connects**: Emits events for external automation (like n8n) to trigger WhatsApp checks or Voice Calls.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 🛠️ Tech Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Framework**: [Next.js](https://nextjs.org/) (App Router)
+- **Language**: TypeScript
+- **Database**: Firebase Firestore (NoSQL)
+- **Security**: AES-256-GCM Encryption for keys
+- **Architecture**: Event-Driven (Webhooks -> Decision Engine -> Events)
 
-## Learn More
+## 📂 Documentation
 
-To learn more about Next.js, take a look at the following resources:
+We have detailed documentation to help you understand and contribute to the project:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- [**Contribution Guide**](./docs/CONTRIBUTING.md) - How to set up the project locally and start coding.
+- [**System Architecture**](./docs/ARCHITECTURE.md) - How the "Brain" works (Database, Flow, Security).
+- [**API Reference**](./docs/API.md) - Details on Webhooks and Endpoints.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## ⚡ Quick Start
 
-## Deploy on Vercel
+1.  **Clone the repo**:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+    ```bash
+    git clone https://github.com/sahastranshpratap/COD-SaaS.git
+    cd COD-SaaS/rto-firewall
+    ```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+2.  **Install dependencies**:
+
+    ```bash
+    npm install
+    ```
+
+3.  **Setup Environment**:
+    Copy `.env.example` to `.env.local` and add your keys (see Contributing Guide).
+
+4.  **Run Development Server**:
+    ```bash
+    npm run dev
+    ```
+
+## 🤝 Contributing
+
+We welcome contributions! Please read our [Contributing Guide](./docs/CONTRIBUTING.md) to get started.
+
+## 📄 License
+
+Private / Proprietary.
