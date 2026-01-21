@@ -3,7 +3,7 @@
  * Calculates RTO risk score for COD orders
  */
 
-import { ShopifyWebhookOrder, RiskAssessment, RiskSignal } from "./types";
+import { ShopifyWebhookOrder, RiskAssessment, RiskSignal, RiskLevel, OrderDecision } from "./types";
 
 // Risk score thresholds (configurable per merchant)
 export interface RiskThresholds {
@@ -295,18 +295,18 @@ export class RiskScoringEngine {
     const normalizedScore = Math.min(100, Math.max(0, totalScore));
 
     // Determine risk level
-    let riskLevel: RiskAssessment["riskLevel"];
-    let recommendation: RiskAssessment["recommendation"];
+    let riskLevel: RiskLevel;
+    let recommendation: OrderDecision;
 
     if (normalizedScore >= this.thresholds.highRiskThreshold) {
-      riskLevel = "high";
-      recommendation = "cancel";
+      riskLevel = RiskLevel.HIGH;
+      recommendation = OrderDecision.DONT_SHIP;
     } else if (normalizedScore >= this.thresholds.mediumRiskThreshold) {
-      riskLevel = "medium";
-      recommendation = "flag";
+      riskLevel = RiskLevel.MEDIUM;
+      recommendation = OrderDecision.HOLD; // "flag" -> HOLD
     } else {
-      riskLevel = "low";
-      recommendation = "confirm";
+      riskLevel = RiskLevel.LOW;
+      recommendation = OrderDecision.SHIP; // "confirm" -> SHIP
     }
 
     return {

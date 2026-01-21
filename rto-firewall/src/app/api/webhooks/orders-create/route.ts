@@ -1,127 +1,103 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
-import { ShopifyWebhookOrder } from "@/lib/types";
+import { headers } from "next/headers";
+import { verifyShopifyHMAC } from "@/lib/shopify-webhook";
+import { storeService } from "@/lib/store-service";
+import { orders, admin } from "@/lib/firebase";
+import { ShopifyWebhookOrder, Order } from "@/lib/types";
+import { triggerOrderProcessing } from "@/lib/order-processor"; 
 
-// Webhook secret for HMAC verification (set in environment)
-const SHOPIFY_WEBHOOK_SECRET = process.env.SHOPIFY_WEBHOOK_SECRET || "";
-
-/**
- * Verify Shopify webhook signature
- */
-function verifyWebhookSignature(
-  body: string,
-  hmacHeader: string | null
-): boolean {
-  if (!hmacHeader || !SHOPIFY_WEBHOOK_SECRET) {
-    console.warn("Missing HMAC header or webhook secret");
-    return false;
-  }
-
-  const generatedHmac = crypto
-    .createHmac("sha256", SHOPIFY_WEBHOOK_SECRET)
-    .update(body, "utf8")
-    .digest("base64");
-
-  return crypto.timingSafeEqual(
-    Buffer.from(generatedHmac),
-    Buffer.from(hmacHeader)
-  );
-}
-
-/**
- * Check if order is Cash on Delivery
- */
-function isCODOrder(order: ShopifyWebhookOrder): boolean {
-  const codGateways = ["cash on delivery", "cod", "cash_on_delivery", "manual"];
-  return order.payment_gateway_names.some((gateway) =>
-    codGateways.includes(gateway.toLowerCase())
-  );
-}
-
-/**
- * POST /api/webhooks/orders-create
- * Handle Shopify orders/create webhook
- */
 export async function POST(request: NextRequest) {
   try {
     const rawBody = await request.text();
-    const hmacHeader = request.headers.get("x-shopify-hmac-sha256");
-    const shopDomain = request.headers.get("x-shopify-shop-domain");
-    const topic = request.headers.get("x-shopify-topic");
+    const headersList = await headers();
+    
+    // 1. Extract Headers
+    const hmacHeader = headersList.get("x-shopify-hmac-sha256");
+    const shopDomain = headersList.get("x-shopify-shop-domain");
+    const topic = headersList.get("x-shopify-topic");
 
-    console.log(`[Webhook] Received ${topic} from ${shopDomain}`);
+    if (!shopDomain || !hmacHeader) {
+      console.warn("[Webhook] Missing critical headers");
+      return NextResponse.json({ error: "Missing headers" }, { status: 401 });
+    }
 
-    // Verify webhook signature in production
-    if (SHOPIFY_WEBHOOK_SECRET && !verifyWebhookSignature(rawBody, hmacHeader)) {
-      console.error("[Webhook] Invalid signature");
+    // 2. Lookup Store
+    const store = await storeService.getStoreByDomain(shopDomain);
+    if (!store) {
+      console.warn(`[Webhook] Store not found: ${shopDomain}`);
+      // Return 401 as per requirements
+      return NextResponse.json({ error: "Unauthorized store" }, { status: 401 });
+    }
+
+    // 3. Verify HMAC (Strict)
+    // Use store specific secret, fallback to nothing (fail)
+    if (!store.webhook_secret) {
+      console.error(`[Webhook] Store ${shopDomain} has no webhook secret configured`);
+      return NextResponse.json({ error: "Configuration error" }, { status: 401 });
+    }
+
+    const isValid = verifyShopifyHMAC(rawBody, hmacHeader, store.webhook_secret);
+    if (!isValid) {
+      console.error(`[Webhook] HMAC verification failed for ${shopDomain}`);
       return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
     }
 
-    const order: ShopifyWebhookOrder = JSON.parse(rawBody);
+    // 4. Parse Body
+    const shopifyOrder: ShopifyWebhookOrder = JSON.parse(rawBody);
 
-    // Skip non-COD orders
-    if (!isCODOrder(order)) {
-      console.log(`[Webhook] Order ${order.order_number} is not COD, skipping`);
-      return NextResponse.json({ 
-        success: true, 
-        action: "skipped",
-        reason: "Not a COD order" 
-      });
+    // 5. Idempotency Check & Persistence
+    const orderId = `${shopifyOrder.id}_${store.id}`;
+    const orderRef = orders.doc(orderId);
+    
+    const existingDoc = await orderRef.get();
+    if (existingDoc.exists) {
+      const existingOrder = existingDoc.data() as Order;
+      // If finalized, do not reprocess
+      if (existingOrder.status === "FINALIZED" || existingOrder.status === "PROCESSED") {
+        console.log(`[Webhook] Order ${orderId} already processed (Status: ${existingOrder.status}). Skipping.`);
+        return NextResponse.json({ success: true, action: "skipped_duplicate" });
+      }
     }
 
-    console.log(`[Webhook] Processing COD order #${order.order_number}`);
-    console.log(`  - Customer: ${order.customer?.first_name} ${order.customer?.last_name}`);
-    console.log(`  - Phone: ${order.phone || order.shipping_address?.phone}`);
-    console.log(`  - Amount: ₹${order.total_price}`);
-    console.log(`  - Pincode: ${order.shipping_address?.zip}`);
-
-    // TODO: Trigger risk assessment pipeline
-    // 1. Calculate risk score based on signals
-    // 2. If needed, trigger voice verification call
-    // 3. Take appropriate action (confirm/flag/cancel)
-
-    // For now, queue for processing
-    const orderData = {
-      id: order.id,
-      orderNumber: order.order_number,
-      shopDomain,
-      customer: order.customer ? {
-        name: `${order.customer.first_name} ${order.customer.last_name}`,
-        email: order.customer.email,
-        phone: order.customer.phone,
-        ordersCount: order.customer.orders_count,
-      } : null,
-      phone: order.phone || order.shipping_address?.phone || "",
-      pincode: order.shipping_address?.zip || "",
-      amount: parseFloat(order.total_price),
-      createdAt: order.created_at,
+    // Prepare Order Document
+    // We map Shopify payload to our strict schema
+    // Note: status is PENDING initially
+    const newOrderData: Partial<Order> = {
+        id: orderId,
+        store_id: store.id,
+        shopify_id: shopifyOrder.id,
+        order_number: shopifyOrder.order_number,
+        amount: parseFloat(shopifyOrder.total_price),
+        currency: shopifyOrder.currency,
+        phone: shopifyOrder.phone || shopifyOrder.shipping_address?.phone || "",
+        pincode: shopifyOrder.shipping_address?.zip || "",
+        customer_name: shopifyOrder.customer ? `${shopifyOrder.customer.first_name} ${shopifyOrder.customer.last_name}` : "Guest",
+        status: "PENDING",
+        created_at: admin.firestore.Timestamp.fromDate(new Date(shopifyOrder.created_at)), // Use shopify creation time? Or now? Using now usually better for *our* system record
+        updated_at: admin.firestore.Timestamp.now()
     };
+    
+    // Upsert (merge: true) to handle retries without overwriting critical processed state if we missed the check above? 
+    // Actually we did a check. set() is fine.
+    await orderRef.set(newOrderData, { merge: true });
 
-    // TODO: Send to message queue or directly process
-    console.log("[Webhook] Order queued for risk assessment:", orderData);
+    console.log(`[Webhook] Persisted order ${orderId}. Enqueuing processing.`);
 
-    return NextResponse.json({
-      success: true,
-      action: "queued",
-      orderId: order.id,
-      orderNumber: order.order_number,
-    });
+    // 6. Trigger Async Processing
+    // In a real serverless env, we'd push to Pub/Sub.
+    // For now, we call the processor but don't await the *entire* chain if we want to return fast?
+    // User requirement: "Return 200 OK immediately"
+    
+    triggerOrderProcessing(orderId, store.id!).catch(err => console.error("Async Processing Error", err));
+
+    return NextResponse.json({ success: true, order_id: orderId });
+
   } catch (error) {
-    console.error("[Webhook] Error processing order:", error);
-    return NextResponse.json(
-      { error: "Webhook processing failed" },
-      { status: 500 }
-    );
+    console.error("[Webhook] System Error:", error);
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
 
-/**
- * GET for webhook verification
- */
 export async function GET() {
-  return NextResponse.json({
-    status: "active",
-    endpoint: "/api/webhooks/orders-create",
-    topic: "orders/create",
-  });
+    return NextResponse.json({ status: "ready" });
 }

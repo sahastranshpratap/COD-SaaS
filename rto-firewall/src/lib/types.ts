@@ -1,95 +1,34 @@
 /**
- * Type definitions for Shopify webhooks
+ * Shopify Webhook Payload Types
  */
-
 export interface ShopifyWebhookOrder {
   id: number;
-  admin_graphql_api_id: string;
   order_number: number;
   email: string;
-  phone: string;
+  phone: string | null;
   total_price: string;
-  subtotal_price: string;
-  total_tax: string;
   currency: string;
   financial_status: string;
-  confirmed: boolean;
   created_at: string;
-  updated_at: string;
-  cancelled_at: string | null;
-  cancel_reason: string | null;
-  fulfillment_status: string | null;
-  name: string;
-  note: string | null;
-  tags: string;
-  test: boolean;
-  
   customer: {
     id: number;
     email: string;
     first_name: string;
     last_name: string;
-    phone: string;
+    phone: string | null;
     orders_count: number;
-    total_spent: string;
     verified_email: boolean;
-    created_at: string;
   } | null;
-
-  billing_address: ShopifyAddress | null;
-  shipping_address: ShopifyAddress | null;
-
-  line_items: ShopifyLineItem[];
-  
+  shipping_address: {
+    first_name: string;
+    last_name: string;
+    address1: string;
+    city: string;
+    zip: string;
+    country: string;
+    phone: string | null;
+  } | null;
   payment_gateway_names: string[];
-  
-  shipping_lines: Array<{
-    code: string;
-    price: string;
-    title: string;
-  }>;
-}
-
-export interface ShopifyAddress {
-  first_name: string;
-  last_name: string;
-  address1: string;
-  address2: string | null;
-  city: string;
-  province: string;
-  province_code: string;
-  zip: string;
-  country: string;
-  country_code: string;
-  phone: string;
-  company: string | null;
-}
-
-export interface ShopifyLineItem {
-  id: number;
-  title: string;
-  variant_title: string;
-  quantity: number;
-  price: string;
-  sku: string;
-  product_id: number;
-  variant_id: number;
-}
-
-/**
- * RTO Risk Score Result
- */
-export interface RiskAssessment {
-  orderId: number;
-  orderNumber: number;
-  riskScore: number; // 0-100
-  riskLevel: "low" | "medium" | "high";
-  signals: RiskSignal[];
-  recommendation: "confirm" | "flag" | "cancel";
-  phone: string;
-  pincode: string;
-  orderValue: number;
-  customerOrderCount: number;
 }
 
 export interface RiskSignal {
@@ -98,16 +37,105 @@ export interface RiskSignal {
   description: string;
 }
 
-/**
- * Voice Call Result
- */
-export interface VoiceCallResult {
+export interface RiskAssessment {
   orderId: number;
-  callId: string;
-  status: "completed" | "failed" | "no_answer" | "busy";
-  duration: number;
-  language: string;
-  customerResponse: "confirmed" | "denied" | "suspicious" | "unknown";
-  transcription: string;
-  recordingUrl: string;
+  orderNumber: number;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  signals: RiskSignal[]; // Keep rich signals for internal logic
+  recommendation: OrderDecision;
+  phone: string;
+  pincode: string;
+  orderValue: number;
+  customerOrderCount: number;
+}
+
+/**
+ * Firestore Schema Models
+ */
+
+// Enums
+export enum RiskLevel {
+  LOW = "LOW",
+  MEDIUM = "MEDIUM",
+  HIGH = "HIGH",
+}
+
+export enum OrderDecision {
+  SHIP = "SHIP",
+  HOLD = "HOLD",
+  DONT_SHIP = "DONT_SHIP",
+}
+
+export enum EventType {
+  ORDER_RECEIVED = "ORDER_RECEIVED",
+  ORDER_SHIP_APPROVED = "ORDER_SHIP_APPROVED",
+  ORDER_HIGH_RISK_CANCEL = "ORDER_HIGH_RISK_CANCEL",
+  ORDER_REQUIRES_VERIFICATION = "ORDER_REQUIRES_VERIFICATION",
+}
+
+export interface RiskThresholds {
+  highRiskThreshold: number;   // e.g., 75
+  mediumRiskThreshold: number; // e.g., 40
+  maxOrderValue: number;       // e.g., 5000
+}
+
+// Collections
+export interface Merchant {
+  id?: string; // Auto-generated
+  email: string;
+  created_at: FirebaseFirestore.Timestamp;
+}
+
+export interface Store {
+  id?: string; // Auto-generated
+  merchant_id: string;
+  domain: string; // e.g., "my-shop.myshopify.com"
+  shopify_access_token: string; // Encrypted
+  webhook_secret: string;
+  risk_settings: RiskThresholds;
+  created_at: FirebaseFirestore.Timestamp;
+}
+
+export interface Order {
+  id?: string; // format: "{shopify_order_id}_{store_id}"
+  store_id: string;
+  shopify_id: number;
+  order_number: number;
+  amount: number;
+  currency: string;
+  phone: string;
+  pincode: string;
+  customer_name: string;
+  
+  // Risk Analysis
+  risk_score: number;
+  risk_level: RiskLevel;
+  risk_signals: string[]; // Descriptions of signals
+  decision: OrderDecision;
+  
+  status: "PENDING" | "PROCESSED" | "FINALIZED";
+  created_at: FirebaseFirestore.Timestamp;
+  updated_at: FirebaseFirestore.Timestamp;
+}
+
+export interface CallLog {
+  id?: string; // Auto-generated
+  order_id: string;
+  store_id: string;
+  status: "initiated" | "completed" | "failed";
+  outcome: "confirmed" | "denied" | "suspicious" | "unknown" | "pending";
+  duration: number; // seconds
+  recording_url?: string;
+  created_at: FirebaseFirestore.Timestamp;
+}
+
+export interface AutomationEvent {
+  id?: string; // Auto-generated
+  type: EventType;
+  store_id: string;
+  order_id: string;
+  payload: Record<string, any>; // JSON payload for n8n
+  processed: boolean; // Managed by n8n or internal ack
+  created_at: FirebaseFirestore.Timestamp;
 }
