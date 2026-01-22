@@ -1,0 +1,16 @@
+# Compiled JavaScript files
+src/**/*.js
+src/**/*.d.ts
+
+# Build outputs
+.next/
+out/
+dist/
+build/
+
+# Dependencies
+node_modules/
+
+# Config files (keep these linted)
+!*.config.js
+!.eslintrc.js

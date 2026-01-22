@@ -6,10 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:firebase": "tsx scripts/test-firebase-connection.ts",
+    "test:db-helpers": "tsx scripts/test-db-helpers.ts"
   },
   "dependencies": {
     "dotenv": "^17.2.3",
+    "firebase": "^12.8.0",
     "firebase-admin": "^13.6.0",
     "next": "16.1.2",
     "react": "19.2.3",
@@ -18,11 +21,13 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/node-fetch": "^2.6.13",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.1.2",
     "tailwindcss": "^4",
+    "tsx": "^4.21.0",
     "typescript": "^5"
   }
 }

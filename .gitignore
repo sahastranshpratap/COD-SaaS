@@ -42,3 +42,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Compiled TypeScript (shouldn't exist but just in case)
+src/**/*.js
+src/**/*.d.ts
+!src/**/*.config.js

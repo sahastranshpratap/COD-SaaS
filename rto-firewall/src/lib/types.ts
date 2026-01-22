@@ -75,9 +75,9 @@ export enum EventType {
 }
 
 export interface RiskThresholds {
-  highRiskThreshold: number;   // e.g., 75
+  highRiskThreshold: number; // e.g., 75
   mediumRiskThreshold: number; // e.g., 40
-  maxOrderValue: number;       // e.g., 5000
+  maxOrderValue: number; // e.g., 5000
 }
 
 // Collections
@@ -107,13 +107,13 @@ export interface Order {
   phone: string;
   pincode: string;
   customer_name: string;
-  
+
   // Risk Analysis
   risk_score: number;
   risk_level: RiskLevel;
   risk_signals: string[]; // Descriptions of signals
   decision: OrderDecision;
-  
+
   status: "PENDING" | "PROCESSED" | "FINALIZED";
   created_at: FirebaseFirestore.Timestamp;
   updated_at: FirebaseFirestore.Timestamp;
@@ -135,6 +135,7 @@ export interface AutomationEvent {
   type: EventType;
   store_id: string;
   order_id: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   payload: Record<string, any>; // JSON payload for n8n
   processed: boolean; // Managed by n8n or internal ack
   created_at: FirebaseFirestore.Timestamp;
